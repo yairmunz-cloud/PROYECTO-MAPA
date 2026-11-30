@@ -1495,6 +1495,79 @@ if 'estado_real' in st.session_state and st.session_state['estado_real'] in list
     default_est_idx = lista_estados.index(st.session_state['estado_real'])
     default_suc = st.session_state.get('sucursal_real')
 
+# --- BUSCADOR SUCURSAL: el usuario escribe solo el nombre (ej. DELICIAS) sin saber el estado ---
+# Al encontrarla, actualiza Estado + Sucursales de abajo, el filtro de arriba,
+# el mapa y el panel, sin tocar las cajitas globales. Va ANTES de los selectbox
+# para que al renderizarse ya muestren la sucursal encontrada.
+if not es_modo_agregar:
+    # FIX X V3: borrar la key no basta, Streamlit restaura el texto viejo.
+    # Se usa key versionada: cada clic en X sube la version y el buscador nace nuevo y vacio.
+    if "buscar_sucursal_version" not in st.session_state:
+        st.session_state["buscar_sucursal_version"] = 0
+    def _limpiar_buscar_suc():
+        st.session_state["buscar_sucursal_version"] = int(st.session_state.get("buscar_sucursal_version", 0)) + 1
+        st.session_state.pop("buscar_sucursal_match", None)
+        # Borrar tambien la key vieja para que no quede el texto guardado
+        for _k in list(st.session_state.keys()):
+            if str(_k).startswith("buscar_sucursal_txt_"):
+                st.session_state.pop(_k, None)
+        st.session_state.pop("buscar_sucursal_txt", None)
+    _bus_col1, _bus_col2 = st.columns([4, 0.6])
+    with _bus_col1:
+        _txt_bus = st.text_input("🔍 Buscar sucursal",
+                                 key=f"buscar_sucursal_txt_{st.session_state['buscar_sucursal_version']}",
+                                 placeholder="🔍 Buscar sucursal por nombre... ej. DELICIAS, CORDOBA, PUEBLA",
+                                 label_visibility="collapsed")
+    with _bus_col2:
+        st.button("✖", key="btn_limpiar_buscar_suc", help="Limpiar búsqueda", on_click=_limpiar_buscar_suc)
+    _txt_bus_norm = ""
+    try:
+        import unicodedata as _ud
+        _txt_bus_norm = "".join(c for c in _ud.normalize("NFD", str(_txt_bus or "").strip().upper()) if _ud.category(c) != "Mn")
+    except Exception:
+        _txt_bus_norm = str(_txt_bus or "").strip().upper()
+    if len(_txt_bus_norm) >= 2:
+        try:
+            import unicodedata as _ud2
+            def _norm2(s):
+                return "".join(c for c in _ud2.normalize("NFD", str(s).strip().upper()) if _ud2.category(c) != "Mn")
+            _todas = []
+            _vistos = set()
+            for _, _r in df.iterrows():
+                _e = str(_r.get(COL_EST, "")).strip()
+                _s = str(_r.get(COL_SUC, "")).strip()
+                if not _e or not _s or (_e, _s) in _vistos:
+                    continue
+                _vistos.add((_e, _s))
+                if _txt_bus_norm in _norm2(_s):
+                    _todas.append((_e, _s))
+            _todas = sorted(_todas)
+            if not _todas:
+                st.caption(f"🔍 Sin coincidencias para \"{_txt_bus.strip()}\"")
+            elif len(_todas) == 1:
+                _e1, _s1 = _todas[0]
+                # Aplicar solo si cambio, para no pelear con los selectbox
+                if st.session_state.get("estado_real") != _e1 or st.session_state.get("sucursal_real") != _s1:
+                    st.session_state["estado_real"] = _e1
+                    st.session_state["sucursal_real"] = _s1
+                    st.session_state["filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                    st.session_state["last_filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                    st.session_state.pop("buscar_sucursal_match", None)
+                    st.rerun()
+                st.caption(f"✅ Encontrada: {_e1} - {_s1}")
+            else:
+                _opcs = [f"{e} - {s}" for e, s in _todas]
+                _sel_match = st.selectbox("Coincidencias, elige una:", _opcs, key="buscar_sucursal_match")
+                if _sel_match and " - " in _sel_match:
+                    _e2, _s2 = [p.strip() for p in _sel_match.split(" - ", 1)]
+                    if st.session_state.get("estado_real") != _e2 or st.session_state.get("sucursal_real") != _s2:
+                        st.session_state["estado_real"] = _e2
+                        st.session_state["sucursal_real"] = _s2
+                        st.session_state["filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                        st.session_state["last_filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                        st.rerun()
+        except Exception:
+            pass
 if not es_modo_agregar:
     f1, f2, f3 = st.columns([1.1, 1.8, 0.7], gap="medium")
     with f1:

@@ -303,21 +303,50 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                         selection_mode="points", width="stretch", config={"displayModeBar": False})
 
     with c_panel:
-        # FIX FINAL: el panel SIEMPRE muestra TODOS los reportes activos (los 4),
-        # no importa que estado/sucursal este seleccionado arriba, ni si el select dice
-        # "-- Ver todas las sucursales --" o una sucursal. El select de arriba es solo
-        # para navegar, no para filtrar el panel. MAS CRITICO no se toca.
-        st.markdown("### 📍 Todos los reportes activos")
-        st.caption(f"{_n_estados_mostrar} estados afectados · {total} reportes activos")
-        if not con_rep:
-            st.info("Sin reportes activos.")
-        for _eid in con_rep:
+        # REGLA FINAL:
+        # - Cajitas arriba: SIEMPRE globales (4 / 2 / mas critico) -> no se tocan, ya quedaron.
+        # - Panel derecho: SOLO la sucursal seleccionada.
+        #   Prioridad: 1) filtro de arriba (ej. "CDMX - CORDOBA | REP: ...")
+        #             2) si esta en "-- Ver todas las sucursales --", usar Estado/Sucursales de abajo.
+        _filtro_top = str(st.session_state.get("filtro_activo_sel", "") or "").strip()
+        _est_sel = ""
+        _suc_sel = ""
+        if _filtro_top and _filtro_top != "-- Ver todas las sucursales --":
+            _base = _filtro_top.split(" | ")[0].strip()  # "CDMX - CORDOBA"
+            if " - " in _base:
+                _est_sel, _suc_sel = [p.strip() for p in _base.split(" - ", 1)]
+        if not _suc_sel:
+            _est_sel = str(st.session_state.get("estado_real", "") or "").strip()
+            _suc_sel = str(st.session_state.get("sucursal_real", "") or "").strip()
+        st.markdown("### 📍 Sucursal seleccionada")
+        if _suc_sel:
+            st.caption(f"Mostrando solo: {_est_sel} - {_suc_sel}")
+        else:
+            st.caption(f"{_n_estados_mostrar} estados afectados · {total} reportes activos")
+        # Buscar la sucursal seleccionada en TODO el resumen (con y sin reporte).
+        # Antes buscaba solo en con_rep (estados con reporte) y por eso una sucursal
+        # sin reporte como CIUDAD DEL CARMEN salia como "No hay reportes" sin telefonos.
+        _encontrada = False
+        for _eid in sorted(resumen.keys(), key=lambda i: -resumen[i]["max_dias"]):
             _e = resumen.get(_eid)
             if not _e:
                 continue
-            st.markdown(f"#### {nombres.get(_eid, _e['estado_sheet'])} — {_e['n_reportes']} reportes")
+            # Si hay estado seleccionado, saltar otros estados
+            if _est_sel and str(_e.get("estado_sheet", "")).strip().upper() != _est_sel.upper():
+                continue
             for s in _e["sucursales"]:
+                if _suc_sel and str(s.get("sucursal", "")).strip().upper() != _suc_sel.upper():
+                    continue
+                _encontrada = True
                 if not s["reportes"]:
+                    st.markdown(
+                        f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid #16a34a;"
+                        f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
+                        f"<b>{escape(s['sucursal'])}</b>"
+                        f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(_e['estado_sheet'])}</div>"
+                        f"<div style='font-size:13px;margin-top:6px'>✅ Sin reporte</div>"
+                        f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], set()) if s['telefonos'] else 'Sin telefonos registrados'}</div>"
+                        f"</div>", unsafe_allow_html=True)
                     continue
                 for r in s["reportes"]:
                     color = COLORES[r["nivel"]]
@@ -336,7 +365,7 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                         f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], fallas)}</div>"
                         f"</div>", unsafe_allow_html=True)
                     if st.button(f"✅ CERRAR REPORTE {r['rep']}", type="primary", width="stretch",
-                                 key=f"mapa_cerrar_all_{_eid}_{s['sucursal']}_{r['indice']}_{r['rep']}"):
+                                 key=f"mapa_cerrar_sel_{_eid}_{s['sucursal']}_{r['indice']}_{r['rep']}"):
                         st.session_state["delete_target"] = {
                             "estado": _e["estado_sheet"], "sucursal": s["sucursal"], "rep": r["rep"],
                             "fec": r["fecha"], "obs": r["obs"], "tel": r["tel_raw"], "indice": r["indice"]}
@@ -347,6 +376,17 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                             st.session_state["show_delete_login"] = True
                             st.session_state["show_delete_confirm"] = False
                         st.rerun()
+        if not _encontrada:
+            # Sucursal no esta en resumen (ej. estado sin ubicar en mapa): mostrar al menos
+            # su tarjeta Sin reporte para que no quede el panel vacio.
+            st.markdown(
+                f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid #16a34a;"
+                f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
+                f"<b>{escape(_suc_sel or 'Sucursal seleccionada')}</b>"
+                f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(_est_sel)}</div>"
+                f"<div style='font-size:13px;margin-top:6px'>✅ Sin reporte</div>"
+                f"<div style='font-size:13px;margin-top:6px;color:#64748b'>Sin telefonos en el resumen del mapa. Revisa el detalle de abajo en APP.py si sigue sin aparecer.</div>"
+                f"</div>", unsafe_allow_html=True)
 
     if sin_mapa and st.session_state.get("admin_auth"):
         st.caption("⚠ Estados del Sheet que no se pudieron ubicar en el mapa: " + ", ".join(sorted(sin_mapa)))

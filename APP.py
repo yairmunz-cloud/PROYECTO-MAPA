@@ -1799,8 +1799,20 @@ if st.session_state['admin_auth'] and st.session_state['show_add_form']:
 
 
 from mapa_reportes import mostrar_mapa
+# FIX SUCURSAL: antes se pasaba df completo y mapa_reportes mostraba todo el estado.
+# Ahora se pasa solo la sucursal seleccionada en Estado + Sucursales.
 try:
-    mostrar_mapa(df, COL_EST, COL_SUC, COL_REP, COL_FEC, COL_OBS, COL_TEL,
+    _df_para_mapa = df
+    try:
+        _est_mapa = st.session_state.get('estado_real', estado_actual if 'estado_actual' in locals() else None)
+        _suc_mapa = st.session_state.get('sucursal_real', sucursal_actual if 'sucursal_actual' in locals() else None)
+        if _est_mapa and _suc_mapa and COL_EST and COL_SUC:
+            _f = df[(df[COL_EST] == _est_mapa) & (df[COL_SUC] == _suc_mapa)]
+            if not _f.empty:
+                _df_para_mapa = _f
+    except Exception:
+        _df_para_mapa = df
+    mostrar_mapa(_df_para_mapa, COL_EST, COL_SUC, COL_REP, COL_FEC, COL_OBS, COL_TEL,
                  COL_TEL_FALLA, tiene_reporte, split_multi_val, dias_desde, split_tels)
 except Exception as e_mapa:
     st.error(f"No se pudo mostrar el mapa: {e_mapa}")

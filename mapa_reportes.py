@@ -318,9 +318,23 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                 else:
                     st.caption("No hay sucursales registradas en este estado.")
             else:
-                st.caption(f"{len(e['sucursales'])} sucursales · {e['n_reportes']} reportes activos")
+                # FIX SUCURSAL: el panel debe mostrar SOLO la sucursal elegida en Estado/Sucursales,
+                # no todas las del estado. Los contadores de arriba (total / estados) siguen siendo GLOBALES.
+                _suc_panel = str(st.session_state.get("sucursal_real", "") or "").strip()
+                _sucursales_panel = e["sucursales"]
+                _es_filtro_suc = False
+                if _suc_panel:
+                    _filtradas = [s for s in e["sucursales"] if str(s.get("sucursal","")).strip().upper() == _suc_panel.upper()]
+                    if _filtradas:
+                        _sucursales_panel = _filtradas
+                        _es_filtro_suc = True
+                _n_rep_panel = sum(len(s.get("reportes", [])) for s in _sucursales_panel)
+                if _es_filtro_suc:
+                    st.caption(f"Mostrando solo: {_suc_panel} · {len(_sucursales_panel)} sucursal · {_n_rep_panel} reportes activos")
+                else:
+                    st.caption(f"{len(e['sucursales'])} sucursales · {e['n_reportes']} reportes activos")
                 sin_rep = []
-                for s in e["sucursales"]:
+                for s in _sucursales_panel:
                     if not s["reportes"]:
                         sin_rep.append(s)
                         continue

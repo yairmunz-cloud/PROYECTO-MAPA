@@ -1249,6 +1249,12 @@ if not df_reportes.empty:
         mapa_activos[label] = {"estado": estado_val, "sucursal": suc_val, "count": count, "reps": reps_list, "reps_all": reps_list, "row": row_base, "fec": fecs[0] if fecs else "", "fec_all": fecs}
     opciones_activas = sorted(opciones_activas)
     mapa_activos_global = mapa_activos
+    # FIX FINAL: guardar totales globales para las cajitas del mapa. NO filtrar df.
+    try:
+        st.session_state['total_reps_global'] = int(total_reps_global)
+        st.session_state['estados_afectados_global'] = int(len({k[0] for k in grupo_sucursal.keys()}))
+    except Exception:
+        pass
 else: total_reps_global = 0
 opciones_con_todos = ["-- Ver todas las sucursales --"] + opciones_activas
 # --- V86 NEGRO + LETRAS BLANCAS: Ordenar por mas criticos primero (sin boton copiar) ---
@@ -1799,20 +1805,8 @@ if st.session_state['admin_auth'] and st.session_state['show_add_form']:
 
 
 from mapa_reportes import mostrar_mapa
-# FIX SUCURSAL: antes se pasaba df completo y mapa_reportes mostraba todo el estado.
-# Ahora se pasa solo la sucursal seleccionada en Estado + Sucursales.
 try:
-    _df_para_mapa = df
-    try:
-        _est_mapa = st.session_state.get('estado_real', estado_actual if 'estado_actual' in locals() else None)
-        _suc_mapa = st.session_state.get('sucursal_real', sucursal_actual if 'sucursal_actual' in locals() else None)
-        if _est_mapa and _suc_mapa and COL_EST and COL_SUC:
-            _f = df[(df[COL_EST] == _est_mapa) & (df[COL_SUC] == _suc_mapa)]
-            if not _f.empty:
-                _df_para_mapa = _f
-    except Exception:
-        _df_para_mapa = df
-    mostrar_mapa(_df_para_mapa, COL_EST, COL_SUC, COL_REP, COL_FEC, COL_OBS, COL_TEL,
+    mostrar_mapa(df, COL_EST, COL_SUC, COL_REP, COL_FEC, COL_OBS, COL_TEL,
                  COL_TEL_FALLA, tiene_reporte, split_multi_val, dias_desde, split_tels)
 except Exception as e_mapa:
     st.error(f"No se pudo mostrar el mapa: {e_mapa}")

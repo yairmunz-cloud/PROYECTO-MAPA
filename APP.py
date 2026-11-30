@@ -1500,15 +1500,23 @@ if 'estado_real' in st.session_state and st.session_state['estado_real'] in list
 # el mapa y el panel, sin tocar las cajitas globales. Va ANTES de los selectbox
 # para que al renderizarse ya muestren la sucursal encontrada.
 if not es_modo_agregar:
-    # FIX X: no asignar st.session_state["buscar_sucursal_txt"] despues de crear el widget.
-    # on_click corre ANTES del siguiente run, ahi si se puede borrar la key.
+    # FIX X V3: borrar la key no basta, Streamlit restaura el texto viejo.
+    # Se usa key versionada: cada clic en X sube la version y el buscador nace nuevo y vacio.
+    if "buscar_sucursal_version" not in st.session_state:
+        st.session_state["buscar_sucursal_version"] = 0
     def _limpiar_buscar_suc():
-        st.session_state.pop("buscar_sucursal_txt", None)
+        st.session_state["buscar_sucursal_version"] = int(st.session_state.get("buscar_sucursal_version", 0)) + 1
         st.session_state.pop("buscar_sucursal_match", None)
+        # Borrar tambien la key vieja para que no quede el texto guardado
+        for _k in list(st.session_state.keys()):
+            if str(_k).startswith("buscar_sucursal_txt_"):
+                st.session_state.pop(_k, None)
+        st.session_state.pop("buscar_sucursal_txt", None)
     _bus_col1, _bus_col2 = st.columns([4, 0.6])
     with _bus_col1:
         _txt_bus = st.text_input("🔍 Buscar sucursal",
-                                 key="buscar_sucursal_txt", placeholder="🔍 Buscar sucursal por nombre... ej. DELICIAS, CORDOBA, PUEBLA",
+                                 key=f"buscar_sucursal_txt_{st.session_state['buscar_sucursal_version']}",
+                                 placeholder="🔍 Buscar sucursal por nombre... ej. DELICIAS, CORDOBA, PUEBLA",
                                  label_visibility="collapsed")
     with _bus_col2:
         st.button("✖", key="btn_limpiar_buscar_suc", help="Limpiar búsqueda", on_click=_limpiar_buscar_suc)

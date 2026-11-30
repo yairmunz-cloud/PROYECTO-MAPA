@@ -323,9 +323,11 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
             st.caption(f"Mostrando solo: {_est_sel} - {_suc_sel}")
         else:
             st.caption(f"{_n_estados_mostrar} estados afectados · {total} reportes activos")
-        # Buscar la sucursal seleccionada en el resumen global (sin filtrar el resumen)
+        # Buscar la sucursal seleccionada en TODO el resumen (con y sin reporte).
+        # Antes buscaba solo en con_rep (estados con reporte) y por eso una sucursal
+        # sin reporte como CIUDAD DEL CARMEN salia como "No hay reportes" sin telefonos.
         _encontrada = False
-        for _eid in con_rep:
+        for _eid in sorted(resumen.keys(), key=lambda i: -resumen[i]["max_dias"]):
             _e = resumen.get(_eid)
             if not _e:
                 continue
@@ -375,7 +377,16 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                             st.session_state["show_delete_confirm"] = False
                         st.rerun()
         if not _encontrada:
-            st.info("No hay reportes para la sucursal seleccionada.")
+            # Sucursal no esta en resumen (ej. estado sin ubicar en mapa): mostrar al menos
+            # su tarjeta Sin reporte para que no quede el panel vacio.
+            st.markdown(
+                f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid #16a34a;"
+                f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
+                f"<b>{escape(_suc_sel or 'Sucursal seleccionada')}</b>"
+                f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(_est_sel)}</div>"
+                f"<div style='font-size:13px;margin-top:6px'>✅ Sin reporte</div>"
+                f"<div style='font-size:13px;margin-top:6px;color:#64748b'>Sin telefonos en el resumen del mapa. Revisa el detalle de abajo en APP.py si sigue sin aparecer.</div>"
+                f"</div>", unsafe_allow_html=True)
 
     if sin_mapa and st.session_state.get("admin_auth"):
         st.caption("⚠ Estados del Sheet que no se pudieron ubicar en el mapa: " + ", ".join(sorted(sin_mapa)))

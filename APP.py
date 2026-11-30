@@ -1500,16 +1500,18 @@ if 'estado_real' in st.session_state and st.session_state['estado_real'] in list
 # el mapa y el panel, sin tocar las cajitas globales. Va ANTES de los selectbox
 # para que al renderizarse ya muestren la sucursal encontrada.
 if not es_modo_agregar:
+    # FIX X: no asignar st.session_state["buscar_sucursal_txt"] despues de crear el widget.
+    # on_click corre ANTES del siguiente run, ahi si se puede borrar la key.
+    def _limpiar_buscar_suc():
+        st.session_state.pop("buscar_sucursal_txt", None)
+        st.session_state.pop("buscar_sucursal_match", None)
     _bus_col1, _bus_col2 = st.columns([4, 0.6])
     with _bus_col1:
-        _txt_bus = st.text_input("🔍 Buscar sucursal", value=st.session_state.get("buscar_sucursal_txt", ""),
+        _txt_bus = st.text_input("🔍 Buscar sucursal",
                                  key="buscar_sucursal_txt", placeholder="🔍 Buscar sucursal por nombre... ej. DELICIAS, CORDOBA, PUEBLA",
                                  label_visibility="collapsed")
     with _bus_col2:
-        if st.button("✖", key="btn_limpiar_buscar_suc", help="Limpiar búsqueda"):
-            st.session_state["buscar_sucursal_txt"] = ""
-            st.session_state.pop("buscar_sucursal_match", None)
-            st.rerun()
+        st.button("✖", key="btn_limpiar_buscar_suc", help="Limpiar búsqueda", on_click=_limpiar_buscar_suc)
     _txt_bus_norm = ""
     try:
         import unicodedata as _ud

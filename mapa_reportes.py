@@ -269,7 +269,12 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
 
     con_rep = sorted([i for i, e in resumen.items() if e["n_reportes"]],
                      key=lambda i: -resumen[i]["max_dias"])
-    total = sum(resumen[i]["n_reportes"] for i in con_rep)
+    # FIX FINAL: cajitas SIEMPRE globales (ej. 4), nunca del estado/sucursal seleccionado.
+    # Si APP.py ya guardo los totales en session_state, usarlos. Si no, usar el resumen completo.
+    _tg = st.session_state.get("total_reps_global")
+    _eg = st.session_state.get("estados_afectados_global")
+    total = int(_tg) if _tg is not None else sum(resumen[i]["n_reportes"] for i in con_rep)
+    _n_estados_mostrar = int(_eg) if _eg is not None else len(con_rep)
 
     # --- Franja de resumen ---
     peor = nombres[con_rep[0]] if con_rep else "—"
@@ -282,7 +287,7 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
             "<div style='font-size:18px;font-weight:900;color:#991b1b'>{}</div></div>")
     k1, k2, k3 = st.columns(3)
     k1.markdown(chip_activo.format("🚨 REPORTES ACTIVOS", total), unsafe_allow_html=True)
-    k2.markdown(chip.format("🗺 ESTADOS AFECTADOS", len(con_rep)), unsafe_allow_html=True)
+    k2.markdown(chip.format("🗺 ESTADOS AFECTADOS", _n_estados_mostrar), unsafe_allow_html=True)
     k3.markdown(chip.format("🔴 MÁS CRÍTICO", escape(peor)), unsafe_allow_html=True)
 
     # V5 REGRESADO COMO ESTABA: mapa a la izquierda, info a un lado a la derecha
@@ -298,87 +303,79 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
                         selection_mode="points", width="stretch", config={"displayModeBar": False})
 
     with c_panel:
-        if not id_sel or id_sel not in nombres:
-            st.info("👆 Toca un estado del mapa para ver sus sucursales y reportes.")
+        # REGLA FINAL:
+        # - Cajitas arriba: SIEMPRE globales (4 / 2 / mas critico) -> no se tocan, ya quedaron.
+        # - Panel derecho: SOLO la sucursal seleccionada.
+        #   Prioridad: 1) filtro de arriba (ej. "CDMX - CORDOBA | REP: ...")
+        #             2) si esta en "-- Ver todas las sucursales --", usar Estado/Sucursales de abajo.
+        _filtro_top = str(st.session_state.get("filtro_activo_sel", "") or "").strip()
+        _est_sel = ""
+        _suc_sel = ""
+        if _filtro_top and _filtro_top != "-- Ver todas las sucursales --":
+            _base = _filtro_top.split(" | ")[0].strip()  # "CDMX - CORDOBA"
+            if " - " in _base:
+                _est_sel, _suc_sel = [p.strip() for p in _base.split(" - ", 1)]
+        if not _suc_sel:
+            _est_sel = str(st.session_state.get("estado_real", "") or "").strip()
+            _suc_sel = str(st.session_state.get("sucursal_real", "") or "").strip()
+        st.markdown("### 📍 Sucursal seleccionada")
+        if _suc_sel:
+            st.caption(f"Mostrando solo: {_est_sel} - {_suc_sel}")
         else:
-            e = resumen.get(id_sel)
-            st.markdown(f"### 📍 {nombres[id_sel]}")
-            if not e:
-                # V9: aunque no este en resumen (sin reportes), mostrar la sucursal seleccionada abajo
-                _suc2 = str(st.session_state.get("sucursal_real", "") or "").strip()
-                _est2 = str(st.session_state.get("estado_real", "") or "").strip()
-                if _suc2 and _est2:
+            st.caption(f"{_n_estados_mostrar} estados afectados · {total} reportes activos")
+        # Buscar la sucursal seleccionada en el resumen global (sin filtrar el resumen)
+        _encontrada = False
+        for _eid in con_rep:
+            _e = resumen.get(_eid)
+            if not _e:
+                continue
+            # Si hay estado seleccionado, saltar otros estados
+            if _est_sel and str(_e.get("estado_sheet", "")).strip().upper() != _est_sel.upper():
+                continue
+            for s in _e["sucursales"]:
+                if _suc_sel and str(s.get("sucursal", "")).strip().upper() != _suc_sel.upper():
+                    continue
+                _encontrada = True
+                if not s["reportes"]:
                     st.markdown(
                         f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid #16a34a;"
                         f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
-                        f"<div style='display:flex;justify-content:space-between;gap:8px'><b>{escape(_suc2)}</b>"
-                        f"<span style='background:#16a34a;color:white;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:800'>✅ Sin reporte</span></div>"
-                        f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(_est2)}</div>"
-                        f"<div style='font-size:13px;margin-top:6px'>Sin reportes activos en este estado</div></div>", unsafe_allow_html=True)
-                else:
-                    st.caption("No hay sucursales registradas en este estado.")
-            else:
-                st.caption(f"{len(e['sucursales'])} sucursales · {e['n_reportes']} reportes activos")
-                sin_rep = []
-                for s in e["sucursales"]:
-                    if not s["reportes"]:
-                        sin_rep.append(s)
-                        continue
-                    for r in s["reportes"]:
-                        color = COLORES[r["nivel"]]
-                        fallas = {re.sub(r"\D", "", x) for x in str(r["tel_falla"]).split(",")} - {""}
-                        st.markdown(
-                            f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid {color};"
-                            f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
-                            f"<div style='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start'>"
-                            f"<b>{escape(s['sucursal'])}</b>"
-                            f"<span style='background:{color};color:white;border-radius:99px;padding:2px 10px;"
-                            f"font-size:12px;font-weight:800;white-space:nowrap'>{escape(str(r['txt']))}</span></div>"
-                            f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>🗂 REP {escape(r['rep'])}"
-                            f" &nbsp; 📅 {escape(r['fecha'] or 'N/A')}</div>"
-                            f"<div style='font-size:13px;margin-top:6px;color:#1e293b'>📝 "
-                            f"{escape(r['obs']) if r['obs'] and r['obs'].lower() != 'nan' else 'Sin observaciones'}</div>"
-                            f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], fallas)}</div>"
-                            f"</div>", unsafe_allow_html=True)
-                        if st.button(f"✅ CERRAR REPORTE {r['rep']}", type="primary", width="stretch",
-                                     key=f"mapa_cerrar_{id_sel}_{s['sucursal']}_{r['indice']}_{r['rep']}"):
-                            st.session_state["delete_target"] = {
-                                "estado": e["estado_sheet"], "sucursal": s["sucursal"], "rep": r["rep"],
-                                "fec": r["fecha"], "obs": r["obs"], "tel": r["tel_raw"], "indice": r["indice"]}
-                            if st.session_state.get("admin_auth"):
-                                st.session_state["show_delete_confirm"] = True
-                                st.session_state["show_delete_login"] = False
-                            else:
-                                st.session_state["show_delete_login"] = True
-                                st.session_state["show_delete_confirm"] = False
-                            st.rerun()
-                # V9: aunque no tenga reporte activo, mostrar la info a un lado del mapa
-                # Antes solo salia en expander chiquito y si el estado no tenia reportes, no se veia nada
-                _suc_sel = str(st.session_state.get("sucursal_real", "") or "").strip()
-                _mostrar_sin = []
-                _resto_sin = []
-                for s in sin_rep:
-                    if e.get("n_reportes", 0) == 0 or s["sucursal"].strip() == _suc_sel:
-                        _mostrar_sin.append(s)
-                    else:
-                        _resto_sin.append(s)
-                for s in _mostrar_sin:
+                        f"<b>{escape(s['sucursal'])}</b>"
+                        f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(_e['estado_sheet'])}</div>"
+                        f"<div style='font-size:13px;margin-top:6px'>✅ Sin reporte</div>"
+                        f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], set()) if s['telefonos'] else 'Sin telefonos registrados'}</div>"
+                        f"</div>", unsafe_allow_html=True)
+                    continue
+                for r in s["reportes"]:
+                    color = COLORES[r["nivel"]]
+                    fallas = {re.sub(r"\D", "", x) for x in str(r["tel_falla"]).split(",")} - {""}
                     st.markdown(
-                        f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid #16a34a;"
+                        f"<div style='background:white;border:1px solid #e2e8f0;border-left:5px solid {color};"
                         f"border-radius:12px;padding:12px 14px;margin-bottom:6px'>"
                         f"<div style='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start'>"
                         f"<b>{escape(s['sucursal'])}</b>"
-                        f"<span style='background:#16a34a;color:white;border-radius:99px;padding:2px 10px;"
-                        f"font-size:12px;font-weight:800;white-space:nowrap'>✅ Sin reporte</span></div>"
-                        f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>📍 {escape(e['estado_sheet'])}</div>"
-                        f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], set()) if s['telefonos'] else 'Sin telefonos registrados'}</div>"
+                        f"<span style='background:{color};color:white;border-radius:99px;padding:2px 10px;"
+                        f"font-size:12px;font-weight:800;white-space:nowrap'>{escape(str(r['txt']))}</span></div>"
+                        f"<div style='font-size:12.5px;color:#475569;margin-top:4px'>🗂 REP {escape(r['rep'])}"
+                        f" &nbsp; 📅 {escape(r['fecha'] or 'N/A')}</div>"
+                        f"<div style='font-size:13px;margin-top:6px;color:#1e293b'>📝 "
+                        f"{escape(r['obs']) if r['obs'] and r['obs'].lower() != 'nan' else 'Sin observaciones'}</div>"
+                        f"<div style='font-size:13px;margin-top:6px'>{_tel_html(s['telefonos'], fallas)}</div>"
                         f"</div>", unsafe_allow_html=True)
-                if _resto_sin:
-                    with st.expander(f"Sucursales sin reporte ({len(_resto_sin)})"):
-                        for s in _resto_sin:
-                            st.markdown(f"**{s['sucursal']}**", unsafe_allow_html=True)
-                            if s["telefonos"]:
-                                st.markdown(_tel_html(s["telefonos"], set()), unsafe_allow_html=True)
+                    if st.button(f"✅ CERRAR REPORTE {r['rep']}", type="primary", width="stretch",
+                                 key=f"mapa_cerrar_sel_{_eid}_{s['sucursal']}_{r['indice']}_{r['rep']}"):
+                        st.session_state["delete_target"] = {
+                            "estado": _e["estado_sheet"], "sucursal": s["sucursal"], "rep": r["rep"],
+                            "fec": r["fecha"], "obs": r["obs"], "tel": r["tel_raw"], "indice": r["indice"]}
+                        if st.session_state.get("admin_auth"):
+                            st.session_state["show_delete_confirm"] = True
+                            st.session_state["show_delete_login"] = False
+                        else:
+                            st.session_state["show_delete_login"] = True
+                            st.session_state["show_delete_confirm"] = False
+                        st.rerun()
+        if not _encontrada:
+            st.info("No hay reportes para la sucursal seleccionada.")
 
     if sin_mapa and st.session_state.get("admin_auth"):
         st.caption("⚠ Estados del Sheet que no se pudieron ubicar en el mapa: " + ", ".join(sorted(sin_mapa)))

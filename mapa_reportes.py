@@ -269,7 +269,12 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
 
     con_rep = sorted([i for i, e in resumen.items() if e["n_reportes"]],
                      key=lambda i: -resumen[i]["max_dias"])
-    total = sum(resumen[i]["n_reportes"] for i in con_rep)
+    # FIX GLOBAL: las 2 cajitas siempre usan el total REAL de APP.py (ej. 4),
+    # no el del df filtrado (que seria 1). MAS CRITICO no se toca, sigue del resumen.
+    _total_sesion = st.session_state.get("total_reps_global")
+    _estados_sesion = st.session_state.get("estados_afectados_global")
+    total = int(_total_sesion) if _total_sesion is not None else sum(resumen[i]["n_reportes"] for i in con_rep)
+    _n_estados_mostrar = int(_estados_sesion) if _estados_sesion is not None else len(con_rep)
 
     # --- Franja de resumen ---
     peor = nombres[con_rep[0]] if con_rep else "—"
@@ -282,7 +287,7 @@ def mostrar_mapa(df, col_est, col_suc, col_rep, col_fec, col_obs, col_tel, col_t
             "<div style='font-size:18px;font-weight:900;color:#991b1b'>{}</div></div>")
     k1, k2, k3 = st.columns(3)
     k1.markdown(chip_activo.format("🚨 REPORTES ACTIVOS", total), unsafe_allow_html=True)
-    k2.markdown(chip.format("🗺 ESTADOS AFECTADOS", len(con_rep)), unsafe_allow_html=True)
+    k2.markdown(chip.format("🗺 ESTADOS AFECTADOS", _n_estados_mostrar), unsafe_allow_html=True)
     k3.markdown(chip.format("🔴 MÁS CRÍTICO", escape(peor)), unsafe_allow_html=True)
 
     # V5 REGRESADO COMO ESTABA: mapa a la izquierda, info a un lado a la derecha

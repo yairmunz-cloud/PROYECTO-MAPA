@@ -492,61 +492,79 @@ if st.session_state.get('pagina') == "📊 Dashboard Analítica":
             chart = alt.Chart(top10).mark_bar(color='#1e40af').encode(x='REPORTES:Q', y=alt.Y('SUCURSAL:N', sort='-x'), tooltip=['SUCURSAL','REPORTES']).properties(height=260)
             st.altair_chart(chart, width='stretch')
     with c2:
-        st.subheader("✅ Últimos reportes cerrados")
-        st.caption("Los 10 más recientes")
-        try:
-            _df_c = df_f.copy()
-            # Cerrado = NO_REPORTE que empieza con ELIMINADO-
-            if 'NO_REPORTE' in _df_c.columns:
-                _df_c = _df_c[_df_c['NO_REPORTE'].astype(str).str.startswith('ELIMINADO-')]
-            # Fecha de cierre
-            _col_cierre = None
-            for _c in ['FECHA_REGISTRO', 'FECHA', 'FECHA_REPORTE']:
-                if _c in _df_c.columns:
-                    _col_cierre = _c
-                    break
-            # Columna de falla
-            _col_falla = None
-            for _c in ['FALLA', 'DESCRIPCION', 'MOTIVO', 'REPORTE', 'DETALLE']:
-                if _c in _df_c.columns:
-                    _col_falla = _c
-                    break
-            if _col_cierre is not None:
-                _df_c['_FECHA_C'] = pd.to_datetime(_df_c[_col_cierre], dayfirst=True, errors='coerce')
-                _df_c = _df_c.sort_values('_FECHA_C', ascending=False)
-            _cols_mostrar = []
-            if 'SUCURSAL' in _df_c.columns:
-                _cols_mostrar.append('SUCURSAL')
-            if 'ESTADO' in _df_c.columns:
-                _cols_mostrar.append('ESTADO')
-            if _col_falla is not None:
-                _cols_mostrar.append(_col_falla)
-            if _col_cierre is not None:
-                _cols_mostrar.append(_col_cierre)
-            _mostrar = _df_c[_cols_mostrar].head(10) if _cols_mostrar else _df_c.head(10)
-            if _mostrar.empty:
-                st.info("Sin reportes cerrados con el filtro actual")
+        st.subheader("📅 Reportes por Mes / Año")
+        if 'MES' in df_f.columns:
+            if 'ANO' in df_f.columns and df_f['ANO'].notna().any():
+                df_f['MES_ANO'] = df_f['ANO'].astype('Int64').astype(str) + "-" + df_f['MES'].astype('Int64').astype(str).str.zfill(2)
             else:
-                st.dataframe(_mostrar, width='stretch', height=360, hide_index=True)
-        except Exception as _e:
-            st.info("No se pudo cargar cerrados")
+                df_f['MES_ANO'] = df_f['MES'].astype('Int64').astype(str).str.zfill(2)
+            por_mes = df_f.groupby('MES_ANO').size().reset_index(name='REPORTES').sort_values('MES_ANO')
+            if not por_mes.empty:
+                # V67: Mes/Ano en barras bonitas, no linea fea - con numero arriba y color Atlas
+                _bar = alt.Chart(por_mes).mark_bar(color='#1e40af', cornerRadiusTopLeft=10, cornerRadiusTopRight=10, width=70).encode(x=alt.X('MES_ANO:N', title='MES / AÑO', axis=alt.Axis(labelAngle=0)), y=alt.Y('REPORTES:Q', title='REPORTES'), tooltip=['MES_ANO','REPORTES']).properties(height=260)
+                _txt = alt.Chart(por_mes).mark_text(dy=-10, fontSize=13, fontWeight=700, color='#1e40af').encode(x='MES_ANO:N', y='REPORTES:Q', text='REPORTES:Q')
+                chart2 = _bar + _txt
+                st.altair_chart(chart2, width='stretch')
+            else:
+                st.info("Sin datos para Mes/Año con el filtro actual")
+        else:
+            st.info("No hay columna MES / FECHA para Mes/Año")
     # --- RESTAURADO V47: Graficas que se perdieron en v39-v46 al recortar Dashboard ---
-    st.subheader("🗺 Fallas por Estado")
-    st.caption("Paleta azul-gris • Anillo")
-    if 'ESTADO' in df_f.columns:
-        por_edo = df_f['ESTADO'].value_counts().reset_index()
-        por_edo.columns = ['ESTADO', 'REPORTES']
-        blues_grays = ['#0f172a', '#1e3a8a', '#1e40af', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe', '#dbeafe', '#e0e7ff', '#cbd5e1', '#94a3b8', '#64748b', '#475569', '#334155']
-        domain_estados = por_edo['ESTADO'].tolist()
-        range_colors = (blues_grays * ((len(domain_estados) // len(blues_grays)) + 1))[:len(domain_estados)]
-        total_edo = int(por_edo['REPORTES'].sum())
-        chart3 = alt.Chart(por_edo).mark_arc(innerRadius=50, outerRadius=85, cornerRadius=6, stroke="#ffffff", strokeWidth=2.5).encode(
-            theta=alt.Theta('REPORTES:Q', stack=True),
-            color=alt.Color('ESTADO:N', scale=alt.Scale(domain=domain_estados, range=range_colors), legend=alt.Legend(title="Estado", orient="bottom", columns=2)),
-            tooltip=[alt.Tooltip('ESTADO:N', title='Estado'), alt.Tooltip('REPORTES:Q', title='Reportes')],
-            order=alt.Order('REPORTES:Q', sort='descending')
-        ).properties(height=260, title=alt.TitleParams(text=f"Total: {total_edo} reportes", fontSize=12, color="#64748b"))
-        st.altair_chart(chart3, width='stretch')
+    c3, c4 = st.columns(2)
+    with c3:
+        st.subheader("🗺 Fallas por Estado")
+        st.caption("Paleta azul-gris • Anillo")
+        if 'ESTADO' in df_f.columns:
+            por_edo = df_f['ESTADO'].value_counts().reset_index()
+            por_edo.columns = ['ESTADO','REPORTES']
+            blues_grays = ['#0f172a','#1e3a8a','#1e40af','#1d4ed8','#2563eb','#3b82f6','#60a5fa','#93c5fd','#bfdbfe','#dbeafe','#e0e7ff','#cbd5e1','#94a3b8','#64748b','#475569','#334155']
+            domain_estados = por_edo['ESTADO'].tolist()
+            range_colors = (blues_grays * ((len(domain_estados)//len(blues_grays))+1))[:len(domain_estados)]
+            total_edo = int(por_edo['REPORTES'].sum())
+            chart3 = alt.Chart(por_edo).mark_arc(innerRadius=75, outerRadius=130, cornerRadius=6, stroke="#ffffff", strokeWidth=2.5).encode(
+                theta=alt.Theta('REPORTES:Q', stack=True),
+                color=alt.Color('ESTADO:N', scale=alt.Scale(domain=domain_estados, range=range_colors), legend=alt.Legend(title="Estado", orient="right")),
+                tooltip=[alt.Tooltip('ESTADO:N', title='Estado'), alt.Tooltip('REPORTES:Q', title='Reportes')],
+                order=alt.Order('REPORTES:Q', sort='descending')
+            ).properties(height=280, title=alt.TitleParams(text=f"Total: {total_edo} reportes", fontSize=12, color="#64748b"))
+            st.altair_chart(chart3, width='stretch')
+    with c4:
+        def mes_a_letra(m):
+            mapa = {'1':'Enero','2':'Febrero','3':'Marzo','4':'Abril','5':'Mayo','6':'Junio','7':'Julio','8':'Agosto','9':'Septiembre','10':'Octubre','11':'Noviembre','12':'Diciembre',1:'Enero',2:'Febrero',3:'Marzo',4:'Abril',5:'Mayo',6:'Junio',7:'Julio',8:'Agosto',9:'Septiembre',10:'Octubre',11:'Noviembre',12:'Diciembre','01':'Enero','02':'Febrero','03':'Marzo','04':'Abril','05':'Mayo','06':'Junio','07':'Julio','08':'Agosto','09':'Septiembre','10':'Octubre','11':'Noviembre','12':'Diciembre'}
+            try:
+                s = str(m).strip()
+                if not s: return s
+                key = s.lstrip('0')
+                if key == '': key = '0'
+                if key in mapa: return mapa[key]
+                try: return mapa[int(s)]
+                except: return mapa.get(s, s)
+            except: return str(m)
+        st.subheader("📊 Reportes por Día / Hora / Mes")
+        vista = st.selectbox("Ver por:", ["DIA del mes","HORA_REGISTRO","MES"], index=2, key="vista_dashboard_final_v47")
+        if vista == "DIA del mes" and 'DIA' in df_f.columns:
+            data = df_f['DIA'].value_counts().sort_index().reset_index()
+            data.columns = ['DIA','REPORTES']
+            chart4 = alt.Chart(data).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color='#3b82f6').encode(x=alt.X('DIA:O', title='Día del mes'), y=alt.Y('REPORTES:Q', title='Reportes'), tooltip=['DIA','REPORTES']).properties(height=250)
+            st.altair_chart(chart4, width='stretch')
+        elif vista == "HORA_REGISTRO" and 'HORA_REGISTRO' in df_f.columns:
+            try:
+                df_f['_HORA'] = df_f['HORA_REGISTRO'].astype(str).str[:2]
+                data = df_f['_HORA'].value_counts().sort_index().reset_index()
+                data.columns = ['HORA','REPORTES']
+                chart4 = alt.Chart(data).mark_bar(cornerRadiusTopLeft=4, color='#f59e0b').encode(x=alt.X('HORA:O', title='Hora del día'), y=alt.Y('REPORTES:Q', title='Reportes'), tooltip=['HORA','REPORTES']).properties(height=250)
+                st.altair_chart(chart4, width='stretch')
+            except Exception as e: st.error(str(e))
+        elif vista == "MES" and 'MES' in df_f.columns:
+            data = df_f['MES'].value_counts().sort_index().reset_index()
+            data.columns = ['MES','REPORTES']
+            data['MES_LETRA'] = data['MES'].apply(lambda x: mes_a_letra(x))
+            try:
+                data['MES_NUM'] = pd.to_numeric(data['MES'], errors='coerce')
+                data = data.sort_values('MES_NUM')
+            except: pass
+            chart4 = alt.Chart(data).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color='#3b82f6').encode(x=alt.X('MES_LETRA:O', title='Mes', sort=None), y=alt.Y('REPORTES:Q', title='Reportes'), tooltip=[alt.Tooltip('MES_LETRA:N', title='Mes'), alt.Tooltip('REPORTES:Q', title='Reportes')]).properties(height=250)
+            st.altair_chart(chart4, width='stretch')
     st.markdown("---")
     st.subheader("⏱ Tiempo de reparación / Cierre")
     try:
@@ -1231,6 +1249,12 @@ if not df_reportes.empty:
         mapa_activos[label] = {"estado": estado_val, "sucursal": suc_val, "count": count, "reps": reps_list, "reps_all": reps_list, "row": row_base, "fec": fecs[0] if fecs else "", "fec_all": fecs}
     opciones_activas = sorted(opciones_activas)
     mapa_activos_global = mapa_activos
+    # FIX FINAL: guardar totales globales para las cajitas del mapa. NO filtrar df.
+    try:
+        st.session_state['total_reps_global'] = int(total_reps_global)
+        st.session_state['estados_afectados_global'] = int(len({k[0] for k in grupo_sucursal.keys()}))
+    except Exception:
+        pass
 else: total_reps_global = 0
 opciones_con_todos = ["-- Ver todas las sucursales --"] + opciones_activas
 # --- V86 NEGRO + LETRAS BLANCAS: Ordenar por mas criticos primero (sin boton copiar) ---
@@ -1471,6 +1495,69 @@ if 'estado_real' in st.session_state and st.session_state['estado_real'] in list
     default_est_idx = lista_estados.index(st.session_state['estado_real'])
     default_suc = st.session_state.get('sucursal_real')
 
+# --- BUSCADOR SUCURSAL: el usuario escribe solo el nombre (ej. DELICIAS) sin saber el estado ---
+# Al encontrarla, actualiza Estado + Sucursales de abajo, el filtro de arriba,
+# el mapa y el panel, sin tocar las cajitas globales. Va ANTES de los selectbox
+# para que al renderizarse ya muestren la sucursal encontrada.
+if not es_modo_agregar:
+    _bus_col1, _bus_col2 = st.columns([4, 0.6])
+    with _bus_col1:
+        _txt_bus = st.text_input("🔍 Buscar sucursal", value=st.session_state.get("buscar_sucursal_txt", ""),
+                                 key="buscar_sucursal_txt", placeholder="🔍 Buscar sucursal por nombre... ej. DELICIAS, CORDOBA, PUEBLA",
+                                 label_visibility="collapsed")
+    with _bus_col2:
+        if st.button("✖", key="btn_limpiar_buscar_suc", help="Limpiar búsqueda"):
+            st.session_state["buscar_sucursal_txt"] = ""
+            st.session_state.pop("buscar_sucursal_match", None)
+            st.rerun()
+    _txt_bus_norm = ""
+    try:
+        import unicodedata as _ud
+        _txt_bus_norm = "".join(c for c in _ud.normalize("NFD", str(_txt_bus or "").strip().upper()) if _ud.category(c) != "Mn")
+    except Exception:
+        _txt_bus_norm = str(_txt_bus or "").strip().upper()
+    if len(_txt_bus_norm) >= 2:
+        try:
+            import unicodedata as _ud2
+            def _norm2(s):
+                return "".join(c for c in _ud2.normalize("NFD", str(s).strip().upper()) if _ud2.category(c) != "Mn")
+            _todas = []
+            _vistos = set()
+            for _, _r in df.iterrows():
+                _e = str(_r.get(COL_EST, "")).strip()
+                _s = str(_r.get(COL_SUC, "")).strip()
+                if not _e or not _s or (_e, _s) in _vistos:
+                    continue
+                _vistos.add((_e, _s))
+                if _txt_bus_norm in _norm2(_s):
+                    _todas.append((_e, _s))
+            _todas = sorted(_todas)
+            if not _todas:
+                st.caption(f"🔍 Sin coincidencias para \"{_txt_bus.strip()}\"")
+            elif len(_todas) == 1:
+                _e1, _s1 = _todas[0]
+                # Aplicar solo si cambio, para no pelear con los selectbox
+                if st.session_state.get("estado_real") != _e1 or st.session_state.get("sucursal_real") != _s1:
+                    st.session_state["estado_real"] = _e1
+                    st.session_state["sucursal_real"] = _s1
+                    st.session_state["filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                    st.session_state["last_filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                    st.session_state.pop("buscar_sucursal_match", None)
+                    st.rerun()
+                st.caption(f"✅ Encontrada: {_e1} - {_s1}")
+            else:
+                _opcs = [f"{e} - {s}" for e, s in _todas]
+                _sel_match = st.selectbox("Coincidencias, elige una:", _opcs, key="buscar_sucursal_match")
+                if _sel_match and " - " in _sel_match:
+                    _e2, _s2 = [p.strip() for p in _sel_match.split(" - ", 1)]
+                    if st.session_state.get("estado_real") != _e2 or st.session_state.get("sucursal_real") != _s2:
+                        st.session_state["estado_real"] = _e2
+                        st.session_state["sucursal_real"] = _s2
+                        st.session_state["filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                        st.session_state["last_filtro_activo_sel"] = "-- Ver todas las sucursales --"
+                        st.rerun()
+        except Exception:
+            pass
 if not es_modo_agregar:
     f1, f2, f3 = st.columns([1.1, 1.8, 0.7], gap="medium")
     with f1:
